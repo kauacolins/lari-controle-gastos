@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { extrairGasto } from '../services/llm';
 import { salvarGasto } from '../services/gastos';
+import { enviarMensagem } from '../services/whatsapp';
 
 const router = Router();
 
@@ -21,13 +22,16 @@ router.post('/', async (req: Request, res: Response) => {
 
   if (message?.type === 'text') {
     const texto = message.text.body;
+    const remetente = message.from;
 
     try {
       const dados = await extrairGasto(texto);
       await salvarGasto(dados, texto);
       console.log(`Gasto salvo: ${dados.descricao} - R$${dados.valor}`);
+      await enviarMensagem(remetente, `✅ Gasto registrado: ${dados.descricao} - R$${dados.valor}`);
     } catch (error) {
       console.error('Erro ao processar mensagem de gasto:', error);
+      await enviarMensagem(remetente, '⚠️ Não consegui registrar esse gasto, tenta descrever de novo.');
     }
   }
 
