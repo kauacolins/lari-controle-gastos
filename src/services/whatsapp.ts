@@ -5,7 +5,7 @@ export async function enviarMensagem(para: string, texto: string): Promise<void>
     method: 'POST',
     headers: {
       Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
-      'Content-Type': 'application/json'qyu,
+      'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       messaging_product: 'whatsapp',
