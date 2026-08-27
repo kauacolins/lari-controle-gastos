@@ -1,5 +1,5 @@
 import prisma from '../db/prisma';
-import { OnboardingData } from '../types/onboarding';
+import { OnboardingData, OnboardingMode } from '../types/onboarding';
 import {
   ConversationState,
   startConversation,
@@ -7,11 +7,11 @@ import {
   clearConversation,
 } from '../repositories/conversationState';
 import { encontrarOuCriarBanco } from '../repositories/banks';
-import { encontrarOuCriarResponsavel } from '../repositories/responsibles';
+import { encontrarOuCriarResponsavel, listarResponsaveis } from '../repositories/responsibles';
 import { parseSimNao, parseDiaDoMes, parseValor, diaParaData } from '../utils/texto';
 
 export async function iniciarOnboarding(chatId: string): Promise<string> {
-  await startConversation(chatId, 'ASK_NAME', {});
+  await startConversation(chatId, 'ASK_NAME', { mode: 'CADASTRO' });
   return 'Olá! Vamos configurar seu cadastro. Qual é o seu nome?';
 }
 
@@ -22,9 +22,11 @@ export async function continuarOnboarding(
 ): Promise<string> {
   switch (state.step) {
     case 'ASK_NAME':
-      return handleAskName(chatId, texto);
+      return handleAskName(chatId, state.data, texto);
     case 'ASK_BANK':
       return handleAskBank(chatId, state.data, texto);
+    case 'SELECT_BANK':
+      return handleSelectBank(chatId, state.data, texto);
     case 'ASK_CLOSING_DATE':
       return handleAskClosingDate(chatId, state.data, texto);
     case 'ASK_DUE_DATE':
@@ -40,7 +42,78 @@ export async function continuarOnboarding(
   }
 }
 
-async function handleAskName(chatId: string, texto: string): Promise<string> {
+// --- Comandos (usuário já cadastrado reabrindo uma etapa específica) ---
+
+const COMANDOS: Record<string, (chatId: string) => Promise<string>> = {
+  '/cartao': iniciarNovoCartao,
+  '/limite': iniciarNovoLimite,
+  '/responsavel': iniciarResponsaveis,
+  '/perfil': iniciarEdicaoPerfil,
+};
+
+export async function processarComando(chatId: string, texto: string): Promise<string> {
+  const comando = texto.trim().toLowerCase().split(/\s+/)[0];
+  const handler = COMANDOS[comando];
+  if (!handler) {
+    return `Não conheço esse comando. Comandos disponíveis: ${Object.keys(COMANDOS).join(', ')}.`;
+  }
+  return handler(chatId);
+}
+
+export async function iniciarNovoCartao(chatId: string): Promise<string> {
+  const bancos = await prisma.bank.findMany({ orderBy: { name: 'asc' } });
+  const listaBancos = bancos.length ? `\nJá temos cadastrados: ${bancos.map((b) => b.name).join(', ')}.` : '';
+
+  await startConversation(chatId, 'ASK_BANK', { mode: 'NOVO_CARTAO' });
+  return `Qual o nome do novo banco/cartão?${listaBancos}`;
+}
+
+export async function iniciarNovoLimite(chatId: string): Promise<string> {
+  const cartoes = await cartoesDoUsuario(chatId);
+  if (cartoes.length === 0) {
+    return 'Você ainda não tem nenhum cartão cadastrado. Use /cartao primeiro.';
+  }
+
+  await startConversation(chatId, 'SELECT_BANK', { mode: 'NOVO_LIMITE' });
+  return `Qual cartão você quer redefinir o limite? (${cartoes.map((c) => c.bank.name).join(', ')})`;
+}
+
+export async function iniciarResponsaveis(chatId: string): Promise<string> {
+  await startConversation(chatId, 'ASK_RESPONSIBLES', { mode: 'RESPONSAVEIS', responsibles: [] });
+  return 'Me diga os nomes das pessoas que você quer adicionar, um de cada vez. Quando terminar, responda "pronto".';
+}
+
+export async function iniciarEdicaoPerfil(chatId: string): Promise<string> {
+  const cartoes = await cartoesDoUsuario(chatId);
+  if (cartoes.length === 0) {
+    return 'Você ainda não tem nenhum cartão cadastrado. Use /cartao primeiro.';
+  }
+
+  await startConversation(chatId, 'SELECT_BANK', { mode: 'PERFIL' });
+  return `De qual cartão você quer atualizar o fechamento/vencimento? (${cartoes.map((c) => c.bank.name).join(', ')})`;
+}
+
+async function cartoesDoUsuario(chatId: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { telegramChatId: chatId } });
+  return prisma.bankUser.findMany({ where: { userId: user.id }, include: { bank: true } });
+}
+
+function mensagemFinal(mode?: OnboardingMode): string {
+  switch (mode) {
+    case 'NOVO_CARTAO':
+      return '✅ Cartão adicionado!';
+    case 'RESPONSAVEIS':
+      return '✅ Responsáveis atualizados.';
+    case 'NOVO_LIMITE':
+      return '✅ Limite atualizado!';
+    default:
+      return '✅ Cadastro concluído! Pode começar a registrar seus gastos.';
+  }
+}
+
+// --- Etapas ---
+
+async function handleAskName(chatId: string, data: OnboardingData, texto: string): Promise<string> {
   const nome = texto.trim();
   if (!nome) return 'Não entendi. Qual é o seu nome?';
 
@@ -49,7 +122,7 @@ async function handleAskName(chatId: string, texto: string): Promise<string> {
   const bancos = await prisma.bank.findMany({ orderBy: { name: 'asc' } });
   const listaBancos = bancos.length ? `\nJá temos cadastrados: ${bancos.map((b) => b.name).join(', ')}.` : '';
 
-  await updateConversation(chatId, 'ASK_BANK', {});
+  await updateConversation(chatId, 'ASK_BANK', { mode: data.mode });
   return `Prazer, ${nome}! Qual banco/cartão você usa?${listaBancos}`;
 }
 
@@ -67,8 +140,34 @@ async function handleAskBank(chatId: string, data: OnboardingData, texto: string
     return `Você já cadastrou o ${banco.name}. Se for outro cartão, me diga o nome.`;
   }
 
-  await updateConversation(chatId, 'ASK_CLOSING_DATE', { bankId: banco.id, bankName: banco.name });
+  await updateConversation(chatId, 'ASK_CLOSING_DATE', { ...data, bankId: banco.id, bankName: banco.name });
   return `Qual o dia de fechamento da fatura do ${banco.name}? (ex: 10)`;
+}
+
+async function handleSelectBank(chatId: string, data: OnboardingData, texto: string): Promise<string> {
+  const nome = texto.trim();
+  const cartoes = await cartoesDoUsuario(chatId);
+  const escolhido = cartoes.find((c) => c.bank.name.toLowerCase() === nome.toLowerCase());
+
+  if (!escolhido) {
+    const nomes = cartoes.map((c) => c.bank.name).join(', ') || 'nenhum cartão cadastrado ainda';
+    return `Não encontrei "${nome}" entre seus cartões (${nomes}). Qual deles?`;
+  }
+
+  const novaData: OnboardingData = {
+    ...data,
+    bankUserId: escolhido.id,
+    bankId: escolhido.bankId,
+    bankName: escolhido.bank.name,
+  };
+
+  if (data.mode === 'NOVO_LIMITE') {
+    await updateConversation(chatId, 'ASK_LIMIT_VALUE', novaData);
+    return `Qual o novo valor do limite para o ${escolhido.bank.name}?`;
+  }
+
+  await updateConversation(chatId, 'ASK_CLOSING_DATE', novaData);
+  return `Qual o novo dia de fechamento da fatura do ${escolhido.bank.name}? (ex: 10)`;
 }
 
 async function handleAskClosingDate(chatId: string, data: OnboardingData, texto: string): Promise<string> {
@@ -82,6 +181,15 @@ async function handleAskClosingDate(chatId: string, data: OnboardingData, texto:
 async function handleAskDueDate(chatId: string, data: OnboardingData, texto: string): Promise<string> {
   const dia = parseDiaDoMes(texto);
   if (dia === null) return 'Não entendi. Me diga um número de 1 a 31 pro dia de vencimento.';
+
+  if (data.mode === 'PERFIL' && data.bankUserId) {
+    await prisma.bankUser.update({
+      where: { id: data.bankUserId },
+      data: { closingDate: diaParaData(data.closingDay!), paymentDueDate: diaParaData(dia) },
+    });
+    await clearConversation(chatId);
+    return `Fechamento dia ${data.closingDay} e vencimento dia ${dia} atualizados para o ${data.bankName}.`;
+  }
 
   const user = await prisma.user.findUniqueOrThrow({ where: { telegramChatId: chatId } });
   const bankUser = await prisma.bankUser.create({
@@ -113,7 +221,24 @@ async function handleAskLimitValue(chatId: string, data: OnboardingData, texto: 
   const valor = parseValor(texto);
   if (valor === null) return 'Não entendi o valor. Me diga só o número, ex: 3000 ou 3000,50.';
 
-  const creditLimit = await prisma.creditLimit.create({ data: { bankUserId: data.bankUserId!, limit: valor } });
+  const creditLimit = await prisma.creditLimit.upsert({
+    where: { bankUserId: data.bankUserId! },
+    create: { bankUserId: data.bankUserId!, limit: valor },
+    update: { limit: valor },
+  });
+
+  if (data.mode === 'NOVO_LIMITE') {
+    const user = await prisma.user.findUniqueOrThrow({ where: { telegramChatId: chatId } });
+    const responsaveis = await listarResponsaveis(user.id);
+
+    await updateConversation(chatId, 'ASK_RESPONSIBLE_LIMITS', {
+      ...data,
+      creditLimitId: creditLimit.id,
+      responsibles: responsaveis.map((r) => ({ id: r.id, name: r.name })),
+    });
+    return `Limite de R$${valor.toFixed(2)} atualizado para o ${data.bankName}.\nQuer definir um limite individual pra alguém? Responda com "nome valor" (ex: "Maria 500") ou "pronto" pra finalizar.`;
+  }
+
   return avancarParaResponsaveis(
     chatId,
     { ...data, creditLimitId: creditLimit.id },
@@ -132,17 +257,19 @@ async function handleAskResponsibles(chatId: string, data: OnboardingData, texto
   const responsibles = data.responsibles ?? [];
 
   if (['pronto', 'terminar', 'concluir'].includes(t.toLowerCase())) {
-    if (responsibles.length === 0) {
+    if (responsibles.length === 0 && data.mode === 'CADASTRO') {
       return 'Preciso de pelo menos uma pessoa. Quem usa esse cartão?';
     }
 
+    const prefixo = responsibles.length ? `Responsáveis: ${responsibles.map((r) => r.name).join(', ')}.\n` : '';
+
     if (data.creditLimitId) {
       await updateConversation(chatId, 'ASK_RESPONSIBLE_LIMITS', data);
-      return `Responsáveis cadastrados: ${responsibles.map((r) => r.name).join(', ')}.\nQuer definir um limite individual pra alguém? Responda com "nome valor" (ex: "Maria 500") ou "pronto" pra finalizar o cadastro.`;
+      return `${prefixo}Quer definir um limite individual pra alguém? Responda com "nome valor" (ex: "Maria 500") ou "pronto" pra finalizar.`;
     }
 
     await clearConversation(chatId);
-    return `Responsáveis cadastrados: ${responsibles.map((r) => r.name).join(', ')}.\n✅ Cadastro concluído! Pode começar a registrar seus gastos.`;
+    return `${prefixo}${mensagemFinal(data.mode)}`;
   }
 
   const user = await prisma.user.findUniqueOrThrow({ where: { telegramChatId: chatId } });
@@ -161,7 +288,7 @@ async function handleAskResponsibleLimits(chatId: string, data: OnboardingData, 
 
   if (['pronto', 'terminar', 'concluir', 'não', 'nao'].includes(t.toLowerCase())) {
     await clearConversation(chatId);
-    return '✅ Cadastro concluído! Pode começar a registrar seus gastos.';
+    return mensagemFinal(data.mode);
   }
 
   const partes = t.split(' ');

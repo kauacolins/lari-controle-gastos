@@ -1,6 +1,6 @@
 import prisma from '../db/prisma';
 import { getConversationState } from '../repositories/conversationState';
-import { iniciarOnboarding, continuarOnboarding } from './onboarding';
+import { iniciarOnboarding, continuarOnboarding, processarComando } from './onboarding';
 import { registrarGasto } from './gastos';
 
 export async function processarMensagem(chatId: string, texto: string): Promise<string> {
@@ -12,6 +12,10 @@ export async function processarMensagem(chatId: string, texto: string): Promise<
   const user = await prisma.user.findUnique({ where: { telegramChatId: chatId } });
   if (!user) {
     return iniciarOnboarding(chatId);
+  }
+
+  if (texto.startsWith('/')) {
+    return processarComando(chatId, texto);
   }
 
   return registrarGasto(user, texto);
