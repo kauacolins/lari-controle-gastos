@@ -1,5 +1,5 @@
 import prisma from '../db/prisma';
-import { getConversationState } from './conversationState';
+import { getConversationState } from '../repositories/conversationState';
 import { iniciarOnboarding, continuarOnboarding } from './onboarding';
 import { registrarGasto } from './gastos';
 

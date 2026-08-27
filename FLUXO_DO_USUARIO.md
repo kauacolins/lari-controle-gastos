@@ -55,6 +55,21 @@ Expense         → gasto registrado, vinculado a Bank + Responsible
 
 ## Pendências / decisões em aberto
 
-- **Trigger de início do cadastro**: ainda não definido como o bot detecta que deve iniciar o fluxo 1 (comando `/start`? primeira mensagem do chat?).
-- **Resolução do responsável no fluxo 2**: o nome extraído pela LLM (`responsavel`) precisa ser casado com um `Responsible.id` existente — regra de matching (nome exato? fuzzy?) ainda não definida.
-- **Código desatualizado**: `src/services/gastos.ts`, `src/services/llm.ts` e `src/types/gasto.ts` ainda usam um modelo antigo (`prisma.gasto`, campos em português como `descricao`/`banco`) que não existe mais no schema atual (`Expense`). Precisam ser reescritos antes do fluxo 2 voltar a funcionar.
+- **Resolução do responsável no fluxo 2**: o nome extraído pela LLM (`responsavel`) precisa bater exatamente (case-insensitive) com um `Responsible` já cadastrado para aquele usuário; se não bater (ex: "eu paguei" em vez do nome), o bot pede pra descrever de novo listando os nomes válidos. Dá pra melhorar passando a lista de responsáveis como contexto pro prompt da LLM.
+
+## Implementação
+
+Ambos os fluxos já estão implementados. Estrutura do código:
+
+```
+src/
+  routes/webhook.ts        → recebe a mensagem do Telegram
+  flows/chat.ts             → decide: continuar cadastro, iniciar cadastro ou registrar gasto
+  flows/onboarding.ts       → máquina de estados do Fluxo 1
+  flows/gastos.ts           → Fluxo 2
+  repositories/             → acesso a dados (banks, responsibles, conversationState)
+  integrations/             → Telegram e LLM (Groq)
+  utils/texto.ts            → parsing de sim/não, dia do mês, valores em R$
+```
+
+O estado do cadastro em andamento (`ConversationState`, tabela `conversation_states`) é persistido no banco por `chatId`, já que cada mensagem do Telegram chega como uma request HTTP separada e stateless.

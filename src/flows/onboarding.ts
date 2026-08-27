@@ -1,8 +1,14 @@
 import prisma from '../db/prisma';
 import { OnboardingData } from '../types/onboarding';
-import { ConversationState, startConversation, updateConversation, clearConversation } from './conversationState';
-import { encontrarOuCriarBanco } from './banks';
-import { parseSimNao, parseDiaDoMes, parseValor, diaParaData } from './textoUtils';
+import {
+  ConversationState,
+  startConversation,
+  updateConversation,
+  clearConversation,
+} from '../repositories/conversationState';
+import { encontrarOuCriarBanco } from '../repositories/banks';
+import { encontrarOuCriarResponsavel } from '../repositories/responsibles';
+import { parseSimNao, parseDiaDoMes, parseValor, diaParaData } from '../utils/texto';
 
 export async function iniciarOnboarding(chatId: string): Promise<string> {
   await startConversation(chatId, 'ASK_NAME', {});
@@ -140,10 +146,7 @@ async function handleAskResponsibles(chatId: string, data: OnboardingData, texto
   }
 
   const user = await prisma.user.findUniqueOrThrow({ where: { telegramChatId: chatId } });
-  const existente = await prisma.responsible.findFirst({
-    where: { userId: user.id, name: { equals: t, mode: 'insensitive' } },
-  });
-  const responsavel = existente ?? (await prisma.responsible.create({ data: { userId: user.id, name: t } }));
+  const responsavel = await encontrarOuCriarResponsavel(user.id, t);
 
   const jaAdicionado = responsibles.some((r) => r.id === responsavel.id);
   const novaLista = jaAdicionado ? responsibles : [...responsibles, { id: responsavel.id, name: responsavel.name }];

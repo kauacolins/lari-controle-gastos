@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { processarMensagem } from '../services/chat';
-import { enviarMensagem } from '../services/telegram';
+import { processarMensagem } from '../flows/chat';
+import { enviarMensagem } from '../integrations/telegram';
 
 const router = Router();
 

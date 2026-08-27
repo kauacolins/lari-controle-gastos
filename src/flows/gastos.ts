@@ -1,7 +1,8 @@
 import { User } from '@prisma/client';
 import prisma from '../db/prisma';
-import { extrairGasto } from './llm';
-import { encontrarBancoPorNome } from './banks';
+import { extrairGasto } from '../integrations/llm';
+import { encontrarBancoPorNome } from '../repositories/banks';
+import { encontrarResponsavelPorNome, listarResponsaveis } from '../repositories/responsibles';
 
 export async function registrarGasto(user: User, texto: string): Promise<string> {
   const dados = await extrairGasto(texto);
@@ -13,11 +14,9 @@ export async function registrarGasto(user: User, texto: string): Promise<string>
     return `Não encontrei o banco "${dados.banco}" entre os seus cadastrados (${nomes}). Descreve de novo mencionando um desses.`;
   }
 
-  const responsavel = await prisma.responsible.findFirst({
-    where: { userId: user.id, name: { equals: dados.responsavel, mode: 'insensitive' } },
-  });
+  const responsavel = await encontrarResponsavelPorNome(user.id, dados.responsavel);
   if (!responsavel) {
-    const responsaveis = await prisma.responsible.findMany({ where: { userId: user.id } });
+    const responsaveis = await listarResponsaveis(user.id);
     const nomes = responsaveis.map((r) => r.name).join(', ') || 'nenhum responsável cadastrado ainda';
     return `Não encontrei "${dados.responsavel}" entre os responsáveis cadastrados (${nomes}). Descreve de novo mencionando um desses nomes.`;
   }
