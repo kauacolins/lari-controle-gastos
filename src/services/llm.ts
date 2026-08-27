@@ -21,7 +21,7 @@ const SYSTEM_INSTRUCTION = `Você extrai dados de gastos financeiros a partir de
 
 export async function extrairGasto(mensagem: string): Promise<DadosGastoExtraido> {
   const interaction = await ai.interactions.create({
-    model: 'gemini-3.7-flash',
+    model: 'gemini-3.1-flash-lite',
     input: mensagem,
     system_instruction: SYSTEM_INSTRUCTION,
     response_format: {
