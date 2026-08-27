@@ -5,6 +5,13 @@ import { registrarGasto } from './gastos';
 
 export async function processarMensagem(chatId: string, texto: string): Promise<string> {
   const state = await getConversationState(chatId);
+
+  // Comandos interrompem qualquer etapa em andamento, exceto o cadastro
+  // inicial (o usuário ainda não tem conta completa pra editar).
+  if (state && state.data.mode !== 'CADASTRO' && texto.startsWith('/')) {
+    return processarComando(chatId, texto, true);
+  }
+
   if (state) {
     return continuarOnboarding(chatId, state, texto);
   }

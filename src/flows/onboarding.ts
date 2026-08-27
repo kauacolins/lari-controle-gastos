@@ -51,13 +51,19 @@ const COMANDOS: Record<string, (chatId: string) => Promise<string>> = {
   '/perfil': iniciarEdicaoPerfil,
 };
 
-export async function processarComando(chatId: string, texto: string): Promise<string> {
+export async function processarComando(
+  chatId: string,
+  texto: string,
+  interrompendoFluxo = false
+): Promise<string> {
   const comando = texto.trim().toLowerCase().split(/\s+/)[0];
   const handler = COMANDOS[comando];
   if (!handler) {
     return `Não conheço esse comando. Comandos disponíveis: ${Object.keys(COMANDOS).join(', ')}.`;
   }
-  return handler(chatId);
+
+  const resposta = await handler(chatId);
+  return interrompendoFluxo ? `↩️ Cancelei a etapa anterior.\n${resposta}` : resposta;
 }
 
 export async function iniciarNovoCartao(chatId: string): Promise<string> {
