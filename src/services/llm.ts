@@ -1,39 +1,51 @@
-import { GoogleGenAI } from '@google/genai';
+import Groq from 'groq-sdk';
 import { z } from 'zod';
 import { DadosGastoExtraido } from '../types/gasto';
 
-const ai = new GoogleGenAI({});
+const groq = new Groq();
 
 const GastoSchema = z.object({
   descricao: z.string(),
   valor: z.number(),
   parcelado: z.boolean(),
-  numeroParcelas: z.number().optional(),
+  numeroParcelas: z.number().nullable(),
   responsavel: z.string(),
   banco: z.string(),
 });
 
 const SYSTEM_INSTRUCTION = `Você extrai dados de gastos financeiros a partir de mensagens de WhatsApp em português.
 - "valor" é sempre o valor total da compra, em reais, mesmo se parcelado.
-- "parcelado" é true se a mensagem mencionar parcelas; nesse caso preencha "numeroParcelas".
+- "parcelado" é true se a mensagem mencionar parcelas; nesse caso preencha "numeroParcelas", caso contrário use null.
 - "banco" é o banco ou cartão usado (ex: nubank, inter); se não houver menção explícita, inferir pelo contexto ou usar "não informado".
 - "responsavel" é quem fez o gasto, conforme mencionado na mensagem.`;
 
 export async function extrairGasto(mensagem: string): Promise<DadosGastoExtraido> {
-  const interaction = await ai.interactions.create({
-    model: 'gemini-3.1-flash-lite',
-    input: mensagem,
-    system_instruction: SYSTEM_INSTRUCTION,
+  const completion = await groq.chat.completions.create({
+    model: 'openai/gpt-oss-20b',
+    messages: [
+      { role: 'system', content: SYSTEM_INSTRUCTION },
+      { role: 'user', content: mensagem },
+    ],
     response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: z.toJSONSchema(GastoSchema),
+      type: 'json_schema',
+      json_schema: {
+        name: 'gasto',
+        strict: true,
+        schema: z.toJSONSchema(GastoSchema),
+      },
     },
   });
 
-  if (!interaction.output_text) {
+  const conteudo = completion.choices[0]?.message?.content;
+
+  if (!conteudo) {
     throw new Error('Não foi possível extrair os dados do gasto a partir da mensagem.');
   }
 
-  return GastoSchema.parse(JSON.parse(interaction.output_text));
+  const dados = GastoSchema.parse(JSON.parse(conteudo));
+
+  return {
+    ...dados,
+    numeroParcelas: dados.numeroParcelas ?? undefined,
+  };
 }
