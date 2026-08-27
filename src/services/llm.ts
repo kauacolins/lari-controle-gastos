@@ -13,7 +13,7 @@ const GastoSchema = z.object({
   banco: z.string(),
 });
 
-const SYSTEM_INSTRUCTION = `Você extrai dados de gastos financeiros a partir de mensagens de WhatsApp em português.
+const SYSTEM_INSTRUCTION = `Você extrai dados de gastos financeiros a partir de mensagens de Telegram em português.
 - "valor" é sempre o valor total da compra, em reais, mesmo se parcelado.
 - "parcelado" é true se a mensagem mencionar parcelas; nesse caso preencha "numeroParcelas", caso contrário use null.
 - "banco" é o banco ou cartão usado (ex: nubank, inter); se não houver menção explícita, inferir pelo contexto ou usar "não informado".

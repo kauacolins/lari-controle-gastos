@@ -13,16 +13,102 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Gasto {
-  id               Int      @id @default(autoincrement())
-  descricao        String
-  valor            Float
-  parcelado        Boolean  @default(false)
-  numeroParcelas   Int?     @map("numero_parcelas")
-  responsavel      String
-  banco            String
-  mensagemOriginal String   @map("mensagem_original")
-  criadoEm         DateTime @default(now()) @map("criado_em")
+model Expense {
+  id               String  @id @default(cuid())
+  description      String
+  amount           Float
+  isInstallment    Boolean @default(false) @map("is_installment")
+  installmentCount Int?    @map("installment_count")
+  isSignature      Boolean @default(false)
+  responsibleId    String
+  bankId           String
+  originalMessage  String  @map("original_message")
+  active           Boolean @default(true)
 
-  @@map("gastos")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  bank        Bank        @relation(fields: [bankId], references: [id])
+  responsible Responsible @relation(fields: [responsibleId], references: [id])
+
+  @@map("expenses")
+}
+
+model User {
+  id             String @id @default(cuid())
+  name           String
+  telegramChatId String @unique @map("telegram_chat_id")
+
+  BankUser    BankUser[]
+  Responsible Responsible[]
+}
+
+model ConversationState {
+  id        String   @id @default(cuid())
+  chatId    String   @unique @map("chat_id")
+  step      String
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("conversation_states")
+}
+
+model Responsible {
+  id     String @id @default(cuid())
+  name   String
+  userId String
+
+  user User @relation(fields: [userId], references: [id])
+
+  limits   ResponsibleLimit[]
+  expenses Expense[]
+}
+
+model Bank {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  bankUsers BankUser[]
+  expenses  Expense[]
+}
+
+model BankUser {
+  id             String   @id @default(cuid())
+  bankId         String   @map("bank_id")
+  userId         String   @map("user_id")
+  paymentDueDate DateTime @map("payment_due_date")
+  closingDate    DateTime @map("closing_date")
+
+  bank Bank @relation(fields: [bankId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  creditLimit CreditLimit?
+
+  @@unique([bankId, userId])
+  @@map("bank_users")
+}
+
+model CreditLimit {
+  id         String @id @default(cuid())
+  limit      Float
+  bankUserId String @unique @map("bank_user_id")
+
+  bankUser          BankUser           @relation(fields: [bankUserId], references: [id])
+  responsibleLimits ResponsibleLimit[]
+
+  @@map("credit_limits")
+}
+
+model ResponsibleLimit {
+  id            String @id @default(cuid())
+  limit         Float
+  responsibleId String @map("responsible_id")
+  creditLimitId String @map("credit_limit_id")
+
+  responsible Responsible @relation(fields: [responsibleId], references: [id])
+  creditLimit CreditLimit @relation(fields: [creditLimitId], references: [id])
+
+  @@unique([responsibleId, creditLimitId])
+  @@map("responsible_limits")
 }

@@ -1,24 +1,21 @@
 import { Router, Request, Response } from 'express';
-import { extrairGasto } from '../services/llm';
-import { salvarGasto } from '../services/gastos';
+import { processarMensagem } from '../services/chat';
 import { enviarMensagem } from '../services/telegram';
 
 const router = Router();
 
 router.post('/', async (req: Request, res: Response) => {
   const message = req.body?.message;
-  const texto = message?.text;
+  const texto = message?.text?.trim();
   const chatId = message?.chat?.id;
 
   if (texto && chatId) {
     try {
-      const dados = await extrairGasto(texto);
-      await salvarGasto(dados, texto);
-      console.log(`Gasto salvo: ${dados.descricao} - R$${dados.valor}`);
-      await enviarMensagem(chatId, `✅ Gasto registrado: ${dados.descricao} - R$${dados.valor}`);
+      const resposta = await processarMensagem(String(chatId), texto);
+      await enviarMensagem(chatId, resposta);
     } catch (error) {
-      console.error('Erro ao processar mensagem de gasto:', error);
-      await enviarMensagem(chatId, '⚠️ Não consegui registrar esse gasto, tenta descrever de novo.');
+      console.error('Erro ao processar mensagem:', error);
+      await enviarMensagem(chatId, '⚠️ Não consegui processar sua mensagem, tenta de novo.');
     }
   }
 
