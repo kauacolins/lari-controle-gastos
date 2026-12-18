@@ -3,6 +3,7 @@ export interface DadosGastoExtraido {
   valor: number;
   parcelado: boolean;
   numeroParcelas?: number;
+  assinatura: boolean;
   responsavel: string;
   banco: string;
 }

@@ -27,11 +27,16 @@ export async function registrarGasto(user: User, texto: string): Promise<string>
       amount: dados.valor,
       isInstallment: dados.parcelado,
       installmentCount: dados.numeroParcelas,
+      isSignature: dados.assinatura,
       bankId: banco.id,
       responsibleId: responsavel.id,
       originalMessage: texto,
     },
   });
+
+  if (dados.assinatura) {
+    return `✅ Assinatura registrada: ${dados.descricao} - R$${dados.valor.toFixed(2)} (${banco.name}, ${responsavel.name})`;
+  }
 
   return `✅ Gasto registrado: ${dados.descricao} - R$${dados.valor.toFixed(2)} (${banco.name}, ${responsavel.name})`;
 }

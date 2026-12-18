@@ -9,6 +9,7 @@ const GastoSchema = z.object({
   valor: z.number(),
   parcelado: z.boolean(),
   numeroParcelas: z.number().nullable(),
+  assinatura: z.boolean(),
   responsavel: z.string(),
   banco: z.string(),
 });
@@ -16,6 +17,7 @@ const GastoSchema = z.object({
 const SYSTEM_INSTRUCTION = `Você extrai dados de gastos financeiros a partir de mensagens de Telegram em português.
 - "valor" é sempre o valor total da compra, em reais, mesmo se parcelado.
 - "parcelado" é true se a mensagem mencionar parcelas; nesse caso preencha "numeroParcelas", caso contrário use null.
+- "assinatura" é true se a mensagem descrever uma assinatura (ex: "fiz a assinatura de X"), caso contrário false.
 - "banco" é o banco ou cartão usado (ex: nubank, inter); se não houver menção explícita, inferir pelo contexto ou usar "não informado".
 - "responsavel" é quem fez o gasto, conforme mencionado na mensagem.`;
 
